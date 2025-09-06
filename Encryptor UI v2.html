@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Password Encryptor & Decryptor</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background-color: #F5F5EB;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      color: #2F4156;
+    }
+    header {
+      background-color: #2F4156;
+      color: white;
+      padding: 1rem;
+      text-align: center;
+      font-size: 1.3rem;
+      font-weight: bold;
+    }
+    main { flex: 1; padding: 1.5rem; }
+    .card {
+      background: white;
+      border-radius: 15px;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+    h2 { margin-top: 0; color: #567C8D; font-size: 1.2rem; }
+    label {
+      display: block; margin-top: 1rem; margin-bottom: 0.3rem;
+      font-weight: bold; color: #2F4156;
+    }
+    input, button {
+      width: 100%; padding: 0.8rem; margin-bottom: 1rem;
+      border-radius: 8px; border: 1px solid #C8D9E6;
+      font-size: 1rem;
+    }
+    input[type="file"] { padding: 0.3rem; }
+    button {
+      background-color: #567C8D; color: white;
+      border: none; cursor: pointer; font-weight: bold;
+      transition: 0.2s;
+    }
+    button:hover { background-color: #2F4156; }
+    .result {
+      margin-top: 1rem; padding: 1rem;
+      border-radius: 10px; font-weight: bold;
+      text-align: center; white-space: pre-line;
+    }
+    .password-box {
+      margin-top: 1rem; background-color: #FFF3CD;
+      color: #856404; padding: 1rem;
+      border-radius: 10px; font-weight: bold;
+      text-align: center; font-size: 1.1rem;
+    }
+  </style>
+</head>
+<body>
+  <header>PASSWORD ENCRYPTOR & DECRYPTOR</header>
+  <main>
+    <!-- Enkripsi -->
+    <div class="card">
+      <h2> Enkripsi Password</h2>
+      <label for="enc-pass">Masukkan text yang ingin di Enkripsi:</label>
+      <input type="text" id="enc-pass" placeholder="Contoh: Amel gadis tercantik ">
+
+      <label for="enc-key">Masukkan password Enkripsi:</label>
+      <input type="text" id="enc-key" placeholder="Contoh: Amelchan">
+
+      <label for="file-name">Masukkan nama file enkripsi anda:</label>
+      <input type="text" id="file-name" placeholder="Contoh: Amelku">
+
+      <button onclick="encryptPassword()">Enkripsi & Download</button>
+    </div>
+
+    <!-- Dekripsi -->
+    <div class="card">
+      <h2> Dekripsi Password</h2>
+      <label for="dec-file">Pilih File Terenkripsi (.txt):</label>
+      <input type="file" id="dec-file" accept=".txt">
+
+      <label for="dec-key">Masukkan Master Key:</label>
+      <input type="text" id="dec-key" placeholder="Contoh: Amelchan">
+
+      <button onclick="decryptPassword()">Dekripsi</button>
+
+      <div id="dec-result" class="result" style="display:none;"></div>
+      <div id="password-box" class="password-box" style="display:none;"></div>
+    </div>
+  </main>
+
+  <script>
+    function xorEncrypt(text, key) {
+      let result = [];
+      for (let i = 0; i < text.length; i++) {
+        result.push(text.charCodeAt(i) ^ key.charCodeAt(i % key.length));
+      }
+      return btoa(String.fromCharCode(...result));
+    }
+
+    function xorDecrypt(encoded, key) {
+      let decoded = atob(encoded);
+      let result = [];
+      for (let i = 0; i < decoded.length; i++) {
+        result.push(String.fromCharCode(decoded.charCodeAt(i) ^ key.charCodeAt(i % key.length)));
+      }
+      return result.join('');
+    }
+
+    function encryptPassword() {
+      let pass = document.getElementById("enc-pass").value;
+      let key = document.getElementById("enc-key").value;
+      let fileName = document.getElementById("file-name").value || "encrypted_password";
+
+      if (!pass || !key) {
+        alert("Harap isi semuanya dengan benar terlebih dahulu!");
+        return;
+      }
+
+      // Tambahkan signature
+      let secretPass = "SECRET::" + pass;
+      let encrypted = xorEncrypt(secretPass, key);
+      let data = JSON.stringify({data: encrypted, keyLength: key.length});
+
+      let blob = new Blob([data], {type: "text/plain"});
+      let a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = fileName + ".txt";
+      a.click();
+    }
+
+    function decryptPassword() {
+      let fileInput = document.getElementById("dec-file");
+      let key = document.getElementById("dec-key").value;
+      let resultDiv = document.getElementById("dec-result");
+      let passwordBox = document.getElementById("password-box");
+
+      if (fileInput.files.length === 0) {
+        alert("Pilih file terenkripsi terlebih dahulu!");
+        return;
+      }
+      if (!key) {
+        alert("Masukkan password untuk dekripsi!");
+        return;
+      }
+
+      let file = fileInput.files[0];
+      let reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          let content = JSON.parse(e.target.result);
+          let decrypted = xorDecrypt(content.data, key);
+
+          // Cek signature
+          if (!decrypted.startsWith("SECRET::")) {
+            resultDiv.style.display = "block";
+            resultDiv.style.backgroundColor = "#F8D7DA";
+            resultDiv.style.color = "#721C24";
+            resultDiv.innerText = ` Password salah!\nClue : Panjang password : ${content.keyLength}`;
+            passwordBox.style.display = "none";
+            return;
+          }
+
+          // Ambil password asli
+          let realPass = decrypted.replace("SECRET::", "");
+
+          resultDiv.style.display = "block";
+          resultDiv.style.backgroundColor = "#D4EDDA";
+          resultDiv.style.color = "#155724";
+          resultDiv.innerText = ` Password benar!`;
+
+          passwordBox.style.display = "block";
+          passwordBox.innerText = realPass;
+        } catch (err) {
+          alert("File tidak valid atau corrupt!");
+        }
+      };
+      reader.readAsText(file);
+    }
+  </script>
+</body>
+</html>
+
+                          Instagram - @mhmyl_
